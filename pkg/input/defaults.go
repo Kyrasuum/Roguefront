@@ -1,6 +1,7 @@
 package input
 
 var (
+	// for registering default actions
 	Actions map[string]*Binding = map[string]*Binding{
 		"MoveForward":  &Binding{},
 		"MoveBackward": &Binding{},
@@ -10,15 +11,10 @@ var (
 		"MoveDown":     &Binding{},
 		"MoveFast":     &Binding{},
 	}
-)
 
-// Retrieve default keys for each key scope
-func DefaultBindings(scope string) map[string]string {
-	switch scope {
-	case "Character":
-		return map[string]string{
-			"V":           "ToggleViewMode",
-			"LeftAlt":     "ToggleMouseCapture",
+	// for registering default keybinds
+	DefaultBindings = map[string]map[string]string{
+		"Character": map[string]string{
 			"D":           "MoveRight",
 			"A":           "MoveLeft",
 			"W":           "MoveForward",
@@ -26,8 +22,9 @@ func DefaultBindings(scope string) map[string]string {
 			"Space":       "MoveUp",
 			"LeftControl": "MoveDown",
 			"LeftShift":   "MoveFast",
-		}
-	default:
-		return map[string]string{}
+		},
+		"App": map[string]string{
+			"Escape": "Exit",
+		},
 	}
-}
+)

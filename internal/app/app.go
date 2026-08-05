@@ -1,30 +1,39 @@
 package app
 
 import (
+	"errors"
 	"log"
 	"os"
-	_ "time"
+	"time"
 
 	"roguefront/internal/stage"
-	_ "roguefront/pkg/config"
+	"roguefront/pkg/config"
 	"roguefront/pkg/input"
 
 	App "roguefront/pkg/app"
 	pub_stage "roguefront/pkg/stage"
+
+	ui "github.com/hajimehoshi/ebiten/v2"
 )
 
 var ()
 
 type app struct {
 	curStage pub_stage.Stage
+	closer   chan bool
 
 	width  int
 	height int
 }
 
+type StandardShutdown struct{}
+
+func (StandardShutdown) Error() string { return "" }
+
 // initialize app
 func (a *app) init() error {
 	a.curStage = nil
+	a.closer = make(chan bool)
 
 	a.width = 800
 	a.height = 512
@@ -36,37 +45,63 @@ func (a *app) init() error {
 
 // handle input
 func (a *app) handleInput(dt int64) {
+	go input.HandleInput("App")
 	if a.curStage != nil {
 		a.curStage.OnInput(dt)
 	}
 }
 
 // render cycle
-func (a *app) Draw() {
+func (a *app) Running() bool {
+	return !ui.IsWindowBeingClosed()
+}
+
+// render cycle
+func (a *app) Draw(screen *ui.Image) {
 	if a.curStage != nil {
-		a.curStage.Draw()
+		a.curStage.Draw(screen)
 	}
 }
 
 // handle resizing
 func (a *app) onResize() {
-	// w, h := a.window.GetSize()
+	w, h := ui.WindowSize()
 
-	//check for resize event
-	// if a.width != w || a.height != h {
-	// 	if a.curStage != nil {
-	// 		a.curStage.OnResize(w, h)
-	// 	}
-	// 	a.width = w
-	// 	a.height = h
-	// }
+	// check for resize event
+	if a.width != w || a.height != h {
+		if a.curStage != nil {
+			a.curStage.OnResize(w, h)
+		}
+		a.width = w
+		a.height = h
+	}
+}
+
+// handle window layout
+func (a *app) Layout(outsideWidth, outsideHeight int) (int, int) {
+	return a.width, a.height
 }
 
 // update cycle
-func (a *app) update(dt int64) {
-	if a.curStage != nil {
-		a.curStage.Update(dt)
+func (a *app) Update() error {
+	dt := time.Now().Unix()
+
+	select {
+	case <-a.closer:
+		return StandardShutdown{}
+	default:
+		if !a.Running() {
+			go a.Exit()
+		} else if a.curStage != nil {
+			dt = time.Now().Unix() - dt
+			go a.onResize()
+			if ui.IsFocused() {
+				go a.handleInput(dt)
+			}
+			return a.curStage.Update(dt)
+		}
 	}
+	return nil
 }
 
 // get window width
@@ -80,10 +115,8 @@ func (a *app) GetHeight() int {
 }
 
 // main run loop for the app while running
-func (a *app) run(debug bool) error {
-	// a.window = giu.NewMasterWindow(config.AppName, a.width, a.height, 0)
-	// a.window.SetTargetFPS(uint(time.Second / (time.Duration(a.drawInterval) * time.Millisecond)))
-
+func (a *app) run(debug bool) (err error) {
+	// setup logging
 	if debug {
 		file, err := os.OpenFile("info.log", os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {
@@ -94,34 +127,46 @@ func (a *app) run(debug bool) error {
 	}
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 
-	err := input.InitBindings()
+	// load config
+	err = config.InitConfigDir("")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// input setup
+	err = input.InitBindings()
+	if err != nil {
+		log.Fatal(err)
+	}
+	err = input.LoadConfigBindings()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	exit := a.Exit
+	err = input.RegisterAction("Exit", &exit, nil, true)
 	if err != nil {
 		return err
 	}
 
+	// load first stage
 	menu := stage.MainMenu{}
 	err = menu.Init()
 	if err != nil {
-		return err
+		log.Fatal(err)
 	}
 	a.SetStage(&menu)
 
-	//render loop
-	// 	dt := time.Now().Unix()
-	// 	a.window.Run(func() {
-	// 		dt = time.Now().Unix() - dt
-	// 		//render
-	//
-	// 		giu.SingleWindow().Layout(
-	// 			a,
-	// 		)
-	// 		//logic
-	// 		a.onResize()
-	// 		a.update(dt)
-	// 		if giu.IsWindowFocused(giu.FocusedFlags(giu.FocusedFlagsAnyWindow)) {
-	// 			a.handleInput(dt)
-	// 		}
-	// 	})
+	// load window
+	ui.SetWindowSize(a.width, a.height)
+	ui.SetWindowTitle(config.AppName)
+	ui.SetWindowClosingHandled(true)
+	if err := ui.RunGame(a); err != nil {
+		if err, ok := errors.AsType[StandardShutdown](err); !ok {
+			log.Fatal(err)
+		}
+	}
+
 	return nil
 }
 
@@ -146,7 +191,7 @@ func (a *app) Exit() {
 	if a.curStage != nil {
 		a.curStage.OnRemove()
 	}
-	// a.window.Close()
+	a.closer <- true
 }
 
 // start the application

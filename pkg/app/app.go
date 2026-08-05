@@ -2,6 +2,8 @@ package app
 
 import (
 	"roguefront/pkg/stage"
+
+	ui "github.com/hajimehoshi/ebiten/v2"
 )
 
 var (
@@ -12,7 +14,9 @@ type App interface {
 	GetWidth() int
 	GetHeight() int
 	Start(debug bool) error
-	Draw()
+	Draw(screen *ui.Image)
+	Update() error
+	Running() bool
 	Exit()
 	SetStage(nextStage stage.Stage)
 	GetStage() stage.Stage

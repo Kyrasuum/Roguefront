@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+
+	"roguefront/pkg/input"
+
+	ui "github.com/hajimehoshi/ebiten/v2"
 )
 
 var ()
@@ -22,7 +26,7 @@ func (g *Game) Init() error {
 }
 
 // render hook
-func (g *Game) Draw() {
+func (g *Game) Draw(screen *ui.Image) {
 	if g == nil {
 		return
 	}
@@ -36,10 +40,11 @@ func (g *Game) OnResize(w int, h int) {
 }
 
 // handle update cycle
-func (g *Game) Update(dt int64) {
+func (g *Game) Update(dt int64) error {
 	if g == nil {
-		return
+		return fmt.Errorf("Invalid stage")
 	}
+	return nil
 }
 
 // handle player input
@@ -47,6 +52,7 @@ func (g *Game) OnInput(dt int64) {
 	if g == nil {
 		return
 	}
+	go input.HandleInput("Game")
 }
 
 // handle add event

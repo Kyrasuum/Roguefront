@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 
 	"roguefront/pkg/app"
+	"roguefront/pkg/input"
+
+	ui "github.com/hajimehoshi/ebiten/v2"
 )
 
 var ()
@@ -36,7 +39,7 @@ func (s *MainMenu) Init() error {
 	return s.DetectSettings()
 }
 
-func (s *MainMenu) Draw() {
+func (s *MainMenu) Draw(screen *ui.Image) {
 	if s == nil {
 		return
 	}
@@ -48,16 +51,18 @@ func (s *MainMenu) OnResize(w int, h int) {
 	}
 }
 
-func (s *MainMenu) Update(dt int64) {
+func (s *MainMenu) Update(dt int64) error {
 	if s == nil {
-		return
+		return fmt.Errorf("Invalid stage")
 	}
+	return nil
 }
 
 func (s *MainMenu) OnInput(dt int64) {
 	if s == nil {
 		return
 	}
+	go input.HandleInput("MainMenu")
 }
 
 func (s *MainMenu) OnAdd() {

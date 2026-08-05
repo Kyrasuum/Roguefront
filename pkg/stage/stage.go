@@ -1,14 +1,16 @@
 package stage
 
-import ()
+import (
+	ui "github.com/hajimehoshi/ebiten/v2"
+)
 
 var ()
 
 type Stage interface {
 	Init() error
 	OnResize(w int, h int)
-	Draw()
-	Update(dt int64)
+	Draw(screen *ui.Image)
+	Update(dt int64) error
 	OnInput(dt int64)
 	OnAdd()
 	OnRemove()

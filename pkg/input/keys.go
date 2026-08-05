@@ -12,6 +12,8 @@ import (
 
 	"roguefront/pkg/config"
 
+	ui "github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	json5 "github.com/zyedidia/json5"
 )
 
@@ -30,9 +32,8 @@ type Binding struct {
 
 // initialize bindings
 func InitBindings() error {
-	Bindings["Character"] = map[string]string{}
-	for scope, _ := range Bindings {
-		Bindings[scope] = DefaultBindings(scope)
+	for scope, binding := range DefaultBindings {
+		Bindings[scope] = binding
 	}
 	DetectControllers()
 
@@ -80,11 +81,46 @@ func createBindingsIfNotExist(filename string) {
 
 // get currently available controllers
 func DetectControllers() {
+	ids := ui.AppendGamepadIDs(nil)
+	for _, id := range ids {
+		controllers[ui.GamepadName(id)] = int(id)
+	}
 }
 
 // get currently pressed keys
 func GetKeysPressed() map[string]bool {
 	keys := map[string]bool{}
+
+	for _, k := range inpututil.AppendPressedKeys(nil) {
+		if name, ok := keyboard[int(k)]; ok {
+			keys[name] = true
+		}
+		if name, ok := modifiers[int(k)]; ok {
+			keys[name] = true
+		}
+	}
+
+	for gp, id := range controllers {
+		for _, k := range inpututil.AppendPressedGamepadButtons(ui.GamepadID(id), nil) {
+			if name, ok := gamepadbutton[int(k)]; ok {
+				keys[gp+":"+name] = true
+			}
+		}
+		for _, k := range inpututil.AppendPressedStandardGamepadButtons(ui.GamepadID(id), nil) {
+			if name, ok := gamepad[int(k)]; ok {
+				keys[gp+":"+name] = true
+			}
+		}
+		for axis, name := range gamepadaxis {
+			val := ui.StandardGamepadAxisValue(ui.GamepadID(id), ui.StandardGamepadAxis(axis))
+			if val > 0.5 { // TODO: replace with deadzone
+				keys[gp+":"+"+"+name] = true
+			}
+			if val < -0.5 { // TODO: replace with deadzone
+				keys[gp+":"+"-"+name] = true
+			}
+		}
+	}
 
 	return keys
 }
@@ -92,6 +128,46 @@ func GetKeysPressed() map[string]bool {
 // get currently pressed modifiers
 func GetModsPressed() map[string]bool {
 	mods := map[string]bool{}
+
+	if ui.IsKeyPressed(ui.KeyShiftLeft) {
+		mods["LeftShift"] = true
+		mods["Shift"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyShiftRight) {
+		mods["RightShift"] = true
+		mods["Shift"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyControlLeft) {
+		mods["LeftControl"] = true
+		mods["Control"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyControlRight) {
+		mods["RightControl"] = true
+		mods["Control"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyAltLeft) {
+		mods["LeftAlt"] = true
+		mods["Alt"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyAltRight) {
+		mods["RightAlt"] = true
+		mods["Alt"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyMetaLeft) {
+		mods["LeftSuper"] = true
+		mods["Super"] = true
+	}
+
+	if ui.IsKeyPressed(ui.KeyMetaRight) {
+		mods["RightSuper"] = true
+		mods["Super"] = true
+	}
 
 	return mods
 }
@@ -357,7 +433,7 @@ func UnbindKey(scope string, k string) error {
 			}
 		}
 
-		defaults := DefaultBindings(scope)
+		defaults := DefaultBindings[scope]
 		if a, ok := defaults[k]; ok {
 			bindKey(scope, k, a)
 		}

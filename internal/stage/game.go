@@ -52,7 +52,7 @@ func (g *Game) OnInput(dt int64) {
 	if g == nil {
 		return
 	}
-	go input.HandleInput("Game")
+	input.HandleInput("Game")
 }
 
 // handle add event

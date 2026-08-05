@@ -7,13 +7,16 @@ import (
 	"time"
 
 	"roguefront/internal/stage"
+
 	"roguefront/pkg/config"
 	"roguefront/pkg/input"
 
 	App "roguefront/pkg/app"
 	pub_stage "roguefront/pkg/stage"
 
-	ui "github.com/hajimehoshi/ebiten/v2"
+	// "github.com/ebitengine/debugui"
+	_ "github.com/ebitengine/hideconsole" // hides console on windows
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 var ()
@@ -45,7 +48,7 @@ func (a *app) init() error {
 
 // handle input
 func (a *app) handleInput(dt int64) {
-	go input.HandleInput("App")
+	input.HandleInput("App")
 	if a.curStage != nil {
 		a.curStage.OnInput(dt)
 	}
@@ -53,11 +56,11 @@ func (a *app) handleInput(dt int64) {
 
 // render cycle
 func (a *app) Running() bool {
-	return !ui.IsWindowBeingClosed()
+	return !ebiten.IsWindowBeingClosed()
 }
 
 // render cycle
-func (a *app) Draw(screen *ui.Image) {
+func (a *app) Draw(screen *ebiten.Image) {
 	if a.curStage != nil {
 		a.curStage.Draw(screen)
 	}
@@ -65,7 +68,7 @@ func (a *app) Draw(screen *ui.Image) {
 
 // handle resizing
 func (a *app) onResize() {
-	w, h := ui.WindowSize()
+	w, h := ebiten.WindowSize()
 
 	// check for resize event
 	if a.width != w || a.height != h {
@@ -95,7 +98,7 @@ func (a *app) Update() error {
 		} else if a.curStage != nil {
 			dt = time.Now().Unix() - dt
 			go a.onResize()
-			if ui.IsFocused() {
+			if ebiten.IsFocused() {
 				go a.handleInput(dt)
 			}
 			return a.curStage.Update(dt)
@@ -158,10 +161,10 @@ func (a *app) run(debug bool) (err error) {
 	a.SetStage(&menu)
 
 	// load window
-	ui.SetWindowSize(a.width, a.height)
-	ui.SetWindowTitle(config.AppName)
-	ui.SetWindowClosingHandled(true)
-	if err := ui.RunGame(a); err != nil {
+	ebiten.SetWindowSize(a.width, a.height)
+	ebiten.SetWindowTitle(config.AppName)
+	ebiten.SetWindowClosingHandled(true)
+	if err := ebiten.RunGame(a); err != nil {
 		if err, ok := errors.AsType[StandardShutdown](err); !ok {
 			log.Fatal(err)
 		}

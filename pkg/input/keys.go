@@ -291,7 +291,7 @@ func handleBindingPress(action string) error {
 		if !binding.Pressed {
 			binding.Pressed = true
 			if binding.OnPress != nil {
-				(*binding.OnPress)()
+				go (*binding.OnPress)()
 			}
 		}
 	} else {
@@ -306,7 +306,7 @@ func handleBindingRelease(action string) error {
 		if binding.Pressed {
 			binding.Pressed = false
 			if binding.OnRelease != nil {
-				(*binding.OnRelease)()
+				go (*binding.OnRelease)()
 			}
 		}
 	} else {

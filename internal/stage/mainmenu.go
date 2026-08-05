@@ -62,7 +62,7 @@ func (s *MainMenu) OnInput(dt int64) {
 	if s == nil {
 		return
 	}
-	go input.HandleInput("MainMenu")
+	input.HandleInput("MainMenu")
 }
 
 func (s *MainMenu) OnAdd() {

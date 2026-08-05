@@ -29,6 +29,7 @@ Callbacks run during `Update`, never during rendering.
 - `Padding`, `Sized`, and `Place`
 - `Spacer`, `HSpacer`, and `Separator`
 - `ScrollArea` with clipping and a vertical wheel offset
+- automatic root-page scrolling with wheel and draggable scrollbars
 
 ### Controls and display
 
@@ -45,6 +46,115 @@ Callbacks run during `Update`, never during rendering.
 
 The renderer-independent `Image` command accepts a backend-owned image. The included Ebitengine renderer expects `*ebiten.Image`.
 
+
+
+## Automatic container sizing, wrapping, and page scrolling
+
+Containers separate their natural measured size from the space they request
+from a parent. This lets the UI fill useful space without forcing every child
+to pretend its content is larger than it really is.
+
+### Defaults
+
+- `Row` requests the full available width and wraps children onto new lines.
+- `Column` requests the full available width and height and wraps into additional columns
+  only when a parent gives it a finite height.
+- `Overlay` requests both available axes.
+- `SingleWindow` measures page content without a vertical limit and adds page
+  scrolling when that content is larger than the screen.
+
+A root-level column therefore occupies at least the full usable screen height,
+while a root-level row occupies the full usable screen width:
+
+```go
+ui.SingleWindow().Layout(
+    ui.Column(
+        ui.Label("Top"),
+        ui.Row(
+            ui.Button("One"),
+            ui.Button("Two"),
+            ui.Button("Three"),
+        ),
+    ),
+)
+```
+
+The row automatically reflows as the window narrows. The root column remains a
+single vertical page, and `SingleWindow` supplies a vertical scrollbar when the
+page becomes taller than the viewport.
+
+### Controlling fill behavior
+
+Use the chainable fill and fit methods when a container should not use its
+default expansion policy:
+
+```go
+ui.Row(...).FillWidth()       // default
+ui.Row(...).FitWidth()        // natural content width
+ui.Row(...).FillHeight()      // also consume remaining row height
+
+ui.Column(...).FillHeight()   // default
+ui.Column(...).FitHeight()    // natural content height
+ui.Column(...).FillWidth()    // default
+ui.Column(...).FitWidth()     // natural content width
+
+ui.Panel().FillWidth().Layout(...)
+ui.Panel().FillHeight().Layout(...)
+```
+
+Calling `FillWidth(false)` or `FillHeight(false)` is equivalent to the matching
+`Fit` method.
+
+### Controlling wrapping
+
+Rows and columns wrap by default when their main axis is finite:
+
+```go
+ui.Row(actionButtons...).Wrap()
+ui.Row(actionButtons...).NoWrap()
+
+ui.Sized(420, 180,
+    ui.Column(unitCards...).Wrap(),
+)
+```
+
+A wrapped row starts another line when the next child will not fit. A wrapped
+column starts another column when the next child will not fit in the available
+height. Use `NoWrap` when overflow should remain on one axis for a surrounding
+scroll container to handle.
+
+`Wrap(false)` is equivalent to `NoWrap()`.
+
+### Root page scrolling
+
+Root page scrolling is enabled by default. The wheel scrolls vertically;
+Shift+wheel scrolls horizontally when horizontal overflow exists. Visible root
+scrollbar thumbs can also be dragged.
+
+```go
+var pageScroll ui.Point
+
+ui.SingleWindow().
+    ScrollOffset(&pageScroll).
+    Scrollbars(true).
+    Layout(
+        ui.Column(pageWidgets...).NoWrap(),
+    )
+```
+
+`ScrollOffset` is optional. Without it, `UI` retains page scroll state using the
+root widget path. These methods control the behavior:
+
+```go
+ui.SingleWindow().Scrollable()       // enabled, the default
+ui.SingleWindow().Scrollable(false)  // disable scrolling
+ui.SingleWindow().NoScroll()         // same as Scrollable(false)
+ui.SingleWindow().Scrollbars(false)  // keep scrolling, hide the bars
+```
+
+Normal page content is clipped to the scroll viewport for both drawing and hit
+testing. Popups and modals remain viewport-relative and render above the page,
+so scrolling never moves or exposes controls behind an overlay.
 
 ## Text sizing and overflow
 
@@ -223,11 +333,11 @@ go test -race ./pkg/ui
 go run ./cmd/ui-demo
 ```
 
-The demo includes settings, health progress, tabs, inventory slots, a clipped mission list, natural/wrapped/ellipsized/scrollable text examples, a non-modal popup positioned over another button, and a modal pause menu.
+The demo includes automatic full-axis containers, responsive row wrapping, root-page scrolling, settings, health progress, tabs, inventory slots, a clipped mission list, text overflow examples, a popup positioned over another button, and a modal pause menu.
 
 ## Current limitations
 
 - `TextInput` is single-line and edits at the end of the string. It keeps the end caret visible, but selection and a movable internal cursor are not implemented yet.
 - Keyboard focus supports pointer focus and Tab/Shift+Tab traversal. Full directional/gamepad navigation is not implemented yet.
-- `ScrollArea` currently supports wheel scrolling; draggable scroll thumbs are not implemented yet.
+- `ScrollArea` currently supports wheel scrolling; its local thumb is not draggable yet. Root-page scrollbar thumbs are draggable.
 - The default font is the Ebitengine bitmap font. A custom font/measurement provider should be the next rendering API extension.

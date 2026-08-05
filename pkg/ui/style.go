@@ -16,6 +16,7 @@ type Theme struct {
 	PopupWidth     int
 	PopupHeight    int
 	BorderWidth    int
+	ScrollbarSize  int
 
 	Text           color.RGBA
 	TextMuted      color.RGBA
@@ -52,6 +53,7 @@ func DefaultTheme() Theme {
 		PopupWidth:     320,
 		PopupHeight:    180,
 		BorderWidth:    1,
+		ScrollbarSize:  8,
 
 		Text:           color.RGBA{R: 230, G: 230, B: 230, A: 255},
 		TextMuted:      color.RGBA{R: 155, G: 155, B: 155, A: 255},

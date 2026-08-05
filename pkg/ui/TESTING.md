@@ -35,6 +35,19 @@ The core suite currently covers:
 - text input ellipsis and focused horizontal caret scrolling
 - wrapped text scrolling inside a clipped viewport
 - fixed panel clipping of overflowing child hit regions
+- root columns filling the complete available page height
+- root rows filling the complete available page width
+- `FitWidth` opting a row out of automatic expansion
+- automatic row line wrapping under finite width
+- `Row.NoWrap` preserving horizontal overflow for scrolling
+- automatic column wrapping under finite height
+- `Column.NoWrap` preserving vertical overflow for scrolling
+- automatic root-page wheel scrolling and visible scrollbars
+- `SingleWindow.NoScroll` disabling and resetting page scrolling
+- horizontal root-page scrolling with Shift+wheel
+- draggable root-page scrollbar tracks
+- controls remaining clickable after page translation
+- rows nested in root columns retaining the full page width
 
 ## Ebitengine adapter and demo
 

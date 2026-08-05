@@ -9,6 +9,8 @@ type PanelWidget struct {
 	padding        int
 	explicit       string
 	capturePointer bool
+	fillWidth      bool
+	fillHeight     bool
 }
 
 // Panel creates a framed game UI panel. With no fixed size, the panel expands
@@ -69,6 +71,21 @@ func (p *PanelWidget) Padding(padding int) *PanelWidget {
 	return p
 }
 
+// FillWidth makes a parent allocate remaining horizontal space to the panel.
+func (p *PanelWidget) FillWidth(enabled ...bool) *PanelWidget {
+	p.fillWidth = boolOption(true, enabled)
+	return p
+}
+
+// FillHeight makes a parent allocate remaining vertical space to the panel.
+func (p *PanelWidget) FillHeight(enabled ...bool) *PanelWidget {
+	p.fillHeight = boolOption(true, enabled)
+	return p
+}
+
+func (p *PanelWidget) fillsWidth() bool  { return p.fillWidth }
+func (p *PanelWidget) fillsHeight() bool { return p.fillHeight }
+
 func (p *PanelWidget) pad(ctx *layoutContext) int {
 	if p.padding >= 0 {
 		return p.padding
@@ -84,10 +101,15 @@ func (p *PanelWidget) titleHeight(ctx *layoutContext) int {
 }
 
 func (p *PanelWidget) measure(ctx *layoutContext) Size {
-	return p.measureWithin(ctx, 0)
+	return p.measureConstrained(ctx, Constraints{})
 }
 
 func (p *PanelWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
+	return p.measureConstrained(ctx, Constraints{MaxWidth: maxWidth})
+}
+
+func (p *PanelWidget) measureConstrained(ctx *layoutContext, constraints Constraints) Size {
+	maxWidth := constraints.MaxWidth
 	pad := p.pad(ctx)
 	titleHeight := p.titleHeight(ctx)
 	available := 0
@@ -100,8 +122,14 @@ func (p *PanelWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
 		available = max(0, maxWidth-pad*2)
 	}
 
-	column := &ColumnWidget{children: p.children, spacing: -1}
-	content := column.measureWithin(ctx, available)
+	column := Column(p.children...)
+	contentHeight := 0
+	if p.height > 0 {
+		contentHeight = max(0, p.height-pad*2-titleHeight)
+	} else if constraints.MaxHeight > 0 {
+		contentHeight = max(0, constraints.MaxHeight-pad*2-titleHeight)
+	}
+	content := column.measureConstrained(ctx, Constraints{MaxWidth: available, MaxHeight: contentHeight})
 	size := Size{W: content.W + pad*2, H: content.H + pad*2 + titleHeight}
 	if p.width > 0 {
 		size.W = p.width
@@ -142,7 +170,7 @@ func (p *PanelWidget) layout(ctx *layoutContext, bounds Rect, path string) {
 		W: max(0, bounds.W-pad*2),
 		H: max(0, bounds.H-titleHeight-pad*2),
 	}
-	column := &ColumnWidget{children: p.children, spacing: -1}
+	column := Column(p.children...)
 	ctx.ui.append(Command{Kind: CommandPushClip, Rect: content})
 	ctx.ui.pushHitClip(content)
 	column.layout(ctx, content, childPath(path, 0))

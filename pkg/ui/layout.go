@@ -12,24 +12,30 @@ func Padding(amount int, child Widget) *PaddingWidget {
 }
 
 func (p *PaddingWidget) measure(ctx *layoutContext) Size {
-	return p.measureWithin(ctx, 0)
+	return p.measureConstrained(ctx, Constraints{})
 }
 
 func (p *PaddingWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
+	return p.measureConstrained(ctx, Constraints{MaxWidth: maxWidth})
+}
+
+func (p *PaddingWidget) measureConstrained(ctx *layoutContext, constraints Constraints) Size {
 	if p.child == nil {
 		return Size{W: p.amount * 2, H: p.amount * 2}
 	}
-	childWidth := 0
-	if maxWidth > 0 {
-		childWidth = max(0, maxWidth-p.amount*2)
+	childConstraints := Constraints{}
+	if constraints.MaxWidth > 0 {
+		childConstraints.MaxWidth = max(0, constraints.MaxWidth-p.amount*2)
 	}
-	size := measureWithin(ctx, p.child, childWidth)
-	result := Size{W: size.W + p.amount*2, H: size.H + p.amount*2}
-	if maxWidth > 0 {
-		result.W = min(result.W, maxWidth)
+	if constraints.MaxHeight > 0 {
+		childConstraints.MaxHeight = max(0, constraints.MaxHeight-p.amount*2)
 	}
-	return result
+	size := measureConstrained(ctx, p.child, childConstraints)
+	return Size{W: size.W + p.amount*2, H: size.H + p.amount*2}
 }
+
+func (p *PaddingWidget) fillsWidth() bool  { return fillsWidth(p.child) }
+func (p *PaddingWidget) fillsHeight() bool { return fillsHeight(p.child) }
 
 func (p *PaddingWidget) layout(ctx *layoutContext, bounds Rect, path string) {
 	if p.child == nil {
@@ -51,26 +57,27 @@ func Sized(width, height int, child Widget) *SizedWidget {
 }
 
 func (s *SizedWidget) measure(ctx *layoutContext) Size {
-	return s.measureWithin(ctx, 0)
+	return s.measureConstrained(ctx, Constraints{})
 }
 
 func (s *SizedWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
-	childWidth := maxWidth
+	return s.measureConstrained(ctx, Constraints{MaxWidth: maxWidth})
+}
+
+func (s *SizedWidget) measureConstrained(ctx *layoutContext, constraints Constraints) Size {
+	childConstraints := constraints
 	if s.width > 0 {
-		childWidth = s.width
-		if maxWidth > 0 {
-			childWidth = min(childWidth, maxWidth)
-		}
+		childConstraints.MaxWidth = s.width
+	}
+	if s.height > 0 {
+		childConstraints.MaxHeight = s.height
 	}
 	var size Size
 	if s.child != nil {
-		size = measureWithin(ctx, s.child, childWidth)
+		size = measureConstrained(ctx, s.child, childConstraints)
 	}
 	if s.width > 0 {
 		size.W = s.width
-	}
-	if maxWidth > 0 {
-		size.W = min(size.W, maxWidth)
 	}
 	if s.height > 0 {
 		size.H = s.height
@@ -82,8 +89,14 @@ func (s *SizedWidget) layout(ctx *layoutContext, bounds Rect, path string) {
 	if s.child == nil {
 		return
 	}
-	size := s.measureWithin(ctx, bounds.W)
-	s.child.layout(ctx, Rect{X: bounds.X, Y: bounds.Y, W: min(size.W, bounds.W), H: size.H}, childPath(path, 0))
+	size := s.measureConstrained(ctx, Constraints{MaxWidth: bounds.W, MaxHeight: bounds.H})
+	if s.width <= 0 && fillsWidth(s.child) {
+		size.W = max(size.W, bounds.W)
+	}
+	if s.height <= 0 && fillsHeight(s.child) {
+		size.H = max(size.H, bounds.H)
+	}
+	s.child.layout(ctx, Rect{X: bounds.X, Y: bounds.Y, W: size.W, H: size.H}, childPath(path, 0))
 }
 
 // PlaceWidget positions a child relative to its incoming bounds.
@@ -98,60 +111,89 @@ func Place(x, y int, child Widget) *PlaceWidget {
 }
 
 func (p *PlaceWidget) measure(ctx *layoutContext) Size {
-	return p.measureWithin(ctx, 0)
+	return p.measureConstrained(ctx, Constraints{})
 }
 
 func (p *PlaceWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
+	return p.measureConstrained(ctx, Constraints{MaxWidth: maxWidth})
+}
+
+func (p *PlaceWidget) measureConstrained(ctx *layoutContext, constraints Constraints) Size {
 	if p.child == nil {
 		return Size{}
 	}
-	childWidth := 0
-	if maxWidth > 0 {
-		childWidth = max(0, maxWidth-max(0, p.x))
+	childConstraints := Constraints{}
+	if constraints.MaxWidth > 0 {
+		childConstraints.MaxWidth = max(0, constraints.MaxWidth-max(0, p.x))
 	}
-	size := measureWithin(ctx, p.child, childWidth)
-	result := Size{W: max(0, p.x) + size.W, H: max(0, p.y) + size.H}
-	if maxWidth > 0 {
-		result.W = min(result.W, maxWidth)
+	if constraints.MaxHeight > 0 {
+		childConstraints.MaxHeight = max(0, constraints.MaxHeight-max(0, p.y))
 	}
-	return result
+	size := measureConstrained(ctx, p.child, childConstraints)
+	return Size{W: max(0, p.x) + size.W, H: max(0, p.y) + size.H}
 }
 
 func (p *PlaceWidget) layout(ctx *layoutContext, bounds Rect, path string) {
 	if p.child == nil {
 		return
 	}
-	size := p.child.measure(ctx)
+	size := measureConstrained(ctx, p.child, Constraints{MaxWidth: max(0, bounds.W-p.x), MaxHeight: max(0, bounds.H-p.y)})
 	p.child.layout(ctx, Rect{X: bounds.X + p.x, Y: bounds.Y + p.y, W: size.W, H: size.H}, childPath(path, 0))
 }
 
 // OverlayWidget places every child at the same origin. Later children render
 // above earlier children and therefore receive pointer input first.
 type OverlayWidget struct {
-	children []Widget
+	children   []Widget
+	fillWidth  bool
+	fillHeight bool
 }
 
-// Overlay stacks children in drawing order. The last child is topmost.
+// Overlay stacks children in drawing order. The last child is topmost. It fills
+// both axes by default so it can be used for full-screen HUD composition.
 func Overlay(children ...Widget) *OverlayWidget {
-	return &OverlayWidget{children: children}
+	return &OverlayWidget{children: children, fillWidth: true, fillHeight: true}
 }
+
+// FillWidth controls horizontal expansion.
+func (o *OverlayWidget) FillWidth(enabled ...bool) *OverlayWidget {
+	o.fillWidth = boolOption(true, enabled)
+	return o
+}
+
+// FillHeight controls vertical expansion.
+func (o *OverlayWidget) FillHeight(enabled ...bool) *OverlayWidget {
+	o.fillHeight = boolOption(true, enabled)
+	return o
+}
+
+// Fit uses only the overlay's measured child bounds.
+func (o *OverlayWidget) Fit() *OverlayWidget {
+	o.fillWidth = false
+	o.fillHeight = false
+	return o
+}
+
+func (o *OverlayWidget) fillsWidth() bool  { return o.fillWidth }
+func (o *OverlayWidget) fillsHeight() bool { return o.fillHeight }
 
 func (o *OverlayWidget) measure(ctx *layoutContext) Size {
-	return o.measureWithin(ctx, 0)
+	return o.measureConstrained(ctx, Constraints{})
 }
 
 func (o *OverlayWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
+	return o.measureConstrained(ctx, Constraints{MaxWidth: maxWidth})
+}
+
+func (o *OverlayWidget) measureConstrained(ctx *layoutContext, constraints Constraints) Size {
 	var size Size
 	for _, child := range o.children {
 		if child == nil || isOverlayWidget(child) {
 			continue
 		}
-		childSize := measureWithin(ctx, child, maxWidth)
+		childSize := measureConstrained(ctx, child, constraints)
 		size.W = max(size.W, childSize.W)
 		size.H = max(size.H, childSize.H)
-	}
-	if maxWidth > 0 {
-		size.W = min(size.W, maxWidth)
 	}
 	return size
 }
@@ -165,8 +207,14 @@ func (o *OverlayWidget) layout(ctx *layoutContext, bounds Rect, path string) {
 			child.layout(ctx, ctx.viewport, childPath(path, i))
 			continue
 		}
-		size := measureWithin(ctx, child, bounds.W)
-		child.layout(ctx, Rect{X: bounds.X, Y: bounds.Y, W: min(size.W, bounds.W), H: size.H}, childPath(path, i))
+		size := measureConstrained(ctx, child, Constraints{MaxWidth: bounds.W, MaxHeight: bounds.H})
+		if fillsWidth(child) {
+			size.W = max(size.W, bounds.W)
+		}
+		if fillsHeight(child) {
+			size.H = max(size.H, bounds.H)
+		}
+		child.layout(ctx, Rect{X: bounds.X, Y: bounds.Y, W: size.W, H: size.H}, childPath(path, i))
 	}
 }
 
@@ -184,7 +232,7 @@ func Grid(columns int, children ...Widget) *GridWidget {
 
 // Spacing overrides the theme spacing.
 func (g *GridWidget) Spacing(spacing int) *GridWidget {
-	g.spacing = spacing
+	g.spacing = max(0, spacing)
 	return g
 }
 
@@ -195,18 +243,18 @@ func (g *GridWidget) gap(ctx *layoutContext) int {
 	return ctx.ui.theme.Spacing
 }
 
-func (g *GridWidget) cellSize(ctx *layoutContext, maxWidth int) Size {
+func (g *GridWidget) cellSize(ctx *layoutContext, constraints Constraints) Size {
 	var cell Size
 	cellWidth := 0
-	if maxWidth > 0 {
+	if constraints.MaxWidth > 0 {
 		gap := g.gap(ctx)
-		cellWidth = max(0, (maxWidth-max(0, g.columns-1)*gap)/g.columns)
+		cellWidth = max(0, (constraints.MaxWidth-max(0, g.columns-1)*gap)/g.columns)
 	}
 	for _, child := range g.children {
 		if child == nil || isOverlayWidget(child) {
 			continue
 		}
-		size := measureWithin(ctx, child, cellWidth)
+		size := measureConstrained(ctx, child, Constraints{MaxWidth: cellWidth, MaxHeight: constraints.MaxHeight})
 		cell.W = max(cell.W, size.W)
 		cell.H = max(cell.H, size.H)
 	}
@@ -217,11 +265,15 @@ func (g *GridWidget) cellSize(ctx *layoutContext, maxWidth int) Size {
 }
 
 func (g *GridWidget) measure(ctx *layoutContext) Size {
-	return g.measureWithin(ctx, 0)
+	return g.measureConstrained(ctx, Constraints{})
 }
 
 func (g *GridWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
-	cell := g.cellSize(ctx, maxWidth)
+	return g.measureConstrained(ctx, Constraints{MaxWidth: maxWidth})
+}
+
+func (g *GridWidget) measureConstrained(ctx *layoutContext, constraints Constraints) Size {
+	cell := g.cellSize(ctx, constraints)
 	count := 0
 	for _, child := range g.children {
 		if child != nil && !isOverlayWidget(child) {
@@ -234,18 +286,14 @@ func (g *GridWidget) measureWithin(ctx *layoutContext, maxWidth int) Size {
 	columns := min(g.columns, count)
 	rows := (count + g.columns - 1) / g.columns
 	gap := g.gap(ctx)
-	result := Size{
+	return Size{
 		W: columns*cell.W + max(0, columns-1)*gap,
 		H: rows*cell.H + max(0, rows-1)*gap,
 	}
-	if maxWidth > 0 {
-		result.W = min(result.W, maxWidth)
-	}
-	return result
 }
 
 func (g *GridWidget) layout(ctx *layoutContext, bounds Rect, path string) {
-	cell := g.cellSize(ctx, bounds.W)
+	cell := g.cellSize(ctx, Constraints{MaxWidth: bounds.W, MaxHeight: bounds.H})
 	gap := g.gap(ctx)
 	placed := 0
 	for i, child := range g.children {

@@ -11,22 +11,69 @@ type Widget interface {
 	layout(*layoutContext, Rect, string)
 }
 
+// Constraints describes the finite space offered by a parent. A zero value on
+// either axis means that axis is unbounded while measuring.
+type Constraints struct {
+	MaxWidth  int
+	MaxHeight int
+}
+
 type widthMeasurable interface {
 	measureWithin(*layoutContext, int) Size
 }
 
-func measureWithin(ctx *layoutContext, widget Widget, maxWidth int) Size {
+type constrainedMeasurable interface {
+	measureConstrained(*layoutContext, Constraints) Size
+}
+
+// fillPolicy is intentionally separate from measurement. Containers report
+// their natural content size while measuring, then a parent may give them
+// remaining space on the requested axes during layout.
+type fillPolicy interface {
+	fillsWidth() bool
+	fillsHeight() bool
+}
+
+func measureConstrained(ctx *layoutContext, widget Widget, constraints Constraints) Size {
 	if widget == nil {
 		return Size{}
 	}
-	if constrained, ok := widget.(widthMeasurable); ok {
-		return constrained.measureWithin(ctx, max(0, maxWidth))
+	constraints.MaxWidth = max(0, constraints.MaxWidth)
+	constraints.MaxHeight = max(0, constraints.MaxHeight)
+
+	if constrained, ok := widget.(constrainedMeasurable); ok {
+		return constrained.measureConstrained(ctx, constraints)
 	}
+	if constrained, ok := widget.(widthMeasurable); ok {
+		return constrained.measureWithin(ctx, constraints.MaxWidth)
+	}
+
 	size := widget.measure(ctx)
-	if maxWidth > 0 {
-		size.W = min(size.W, maxWidth)
+	if constraints.MaxWidth > 0 {
+		size.W = min(size.W, constraints.MaxWidth)
 	}
 	return size
+}
+
+func measureWithin(ctx *layoutContext, widget Widget, maxWidth int) Size {
+	return measureConstrained(ctx, widget, Constraints{MaxWidth: maxWidth})
+}
+
+func fillsWidth(widget Widget) bool {
+	policy, ok := widget.(fillPolicy)
+	return ok && policy.fillsWidth()
+}
+
+func fillsHeight(widget Widget) bool {
+	policy, ok := widget.(fillPolicy)
+	return ok && policy.fillsHeight()
+}
+
+func boolOption(defaultValue bool, values []bool) bool {
+	if len(values) == 0 {
+		return defaultValue
+	}
+	return values[0]
 }
 
 type overlayWidget interface {

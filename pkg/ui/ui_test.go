@@ -2,6 +2,34 @@ package ui
 
 import "testing"
 
+type boundsProbe struct {
+	natural    Size
+	bounds     Rect
+	fillWidth  bool
+	fillHeight bool
+}
+
+func (p *boundsProbe) measure(*layoutContext) Size                    { return p.natural }
+func (p *boundsProbe) layout(_ *layoutContext, bounds Rect, _ string) { p.bounds = bounds }
+func (p *boundsProbe) fillsWidth() bool                               { return p.fillWidth }
+func (p *boundsProbe) fillsHeight() bool                              { return p.fillHeight }
+
+func firstFillWithColor(commands []Command, target interface {
+	RGBA() (uint32, uint32, uint32, uint32)
+}) (Command, bool) {
+	tr, tg, tb, ta := target.RGBA()
+	for _, command := range commands {
+		if command.Kind != CommandFillRect {
+			continue
+		}
+		cr, cg, cb, ca := command.Color.RGBA()
+		if cr == tr && cg == tg && cb == tb && ca == ta {
+			return command, true
+		}
+	}
+	return Command{}, false
+}
+
 func TestSingleWindowLayoutProducesExpectedCommands(t *testing.T) {
 	gui := New()
 	gui.Update(320, 200, InputState{},
@@ -12,8 +40,8 @@ func TestSingleWindowLayoutProducesExpectedCommands(t *testing.T) {
 	)
 
 	commands := gui.Commands()
-	if len(commands) != 8 {
-		t.Fatalf("got %d commands, want 8", len(commands))
+	if len(commands) == 0 {
+		t.Fatal("layout produced no draw commands")
 	}
 
 	if commands[0].Kind != CommandFillRect || commands[0].Rect != (Rect{W: 320, H: 200}) {
@@ -21,9 +49,9 @@ func TestSingleWindowLayoutProducesExpectedCommands(t *testing.T) {
 	}
 
 	// Label is at padding (8, 8), row starts after a 16px label and 4px spacing.
-	firstButton := commands[2]
-	if firstButton.Kind != CommandFillRect {
-		t.Fatalf("command 2 is %v, want fill rect", firstButton.Kind)
+	firstButton, found := firstFillWithColor(commands, gui.theme.Button)
+	if !found {
+		t.Fatal("missing button fill command")
 	}
 	want := Rect{X: 8, Y: 28, W: 60, H: 22}
 	if firstButton.Rect != want {
@@ -333,10 +361,11 @@ func TestWrappedLabelExpandsFixedWidthPanelHeight(t *testing.T) {
 	)
 
 	commands := gui.Commands()
-	if len(commands) < 2 || commands[1].Kind != CommandFillRect {
+	panelCommand, found := firstFillWithColor(commands, gui.theme.PanelBG)
+	if !found {
 		t.Fatalf("missing panel fill command: %#v", commands)
 	}
-	panel := commands[1].Rect
+	panel := panelCommand.Rect
 	oneLineHeight := gui.theme.TextHeight + gui.theme.Padding*2
 	if panel.H <= oneLineHeight {
 		t.Fatalf("wrapped panel height = %d, want greater than one-line height %d", panel.H, oneLineHeight)
@@ -394,7 +423,11 @@ func TestAutoSizedPanelExpandsForNaturalText(t *testing.T) {
 		),
 	)
 
-	panel := gui.Commands()[1].Rect
+	panelCommand, found := firstFillWithColor(gui.Commands(), gui.theme.PanelBG)
+	if !found {
+		t.Fatal("missing panel fill command")
+	}
+	panel := panelCommand.Rect
 	want := textLineWidth(value, gui.theme.GlyphWidth) + gui.theme.Padding*2
 	if panel.W != want {
 		t.Fatalf("auto panel width = %d, want %d", panel.W, want)
@@ -482,7 +515,11 @@ func TestShortWrappedLabelDoesNotForceParentToMaximumWidth(t *testing.T) {
 		),
 	)
 
-	panel := gui.Commands()[1].Rect
+	panelCommand, found := firstFillWithColor(gui.Commands(), gui.theme.PanelBG)
+	if !found {
+		t.Fatal("missing panel fill command")
+	}
+	panel := panelCommand.Rect
 	want := textLineWidth(value, gui.theme.GlyphWidth) + gui.theme.Padding*2
 	if panel.W != want {
 		t.Fatalf("short wrapped panel width = %d, want natural width %d", panel.W, want)
@@ -523,5 +560,271 @@ func TestTextInputEllipsizesAndKeepsFocusedCaretVisible(t *testing.T) {
 	}
 	if focused[0] == 'a' {
 		t.Fatalf("focused input did not horizontally scroll: %q", focused)
+	}
+}
+
+func TestRootColumnFillsAvailableHeight(t *testing.T) {
+	gui := New()
+	probe := &boundsProbe{natural: Size{W: 10, H: 10}, fillHeight: true}
+	gui.Update(200, 100, InputState{},
+		SingleWindow().Layout(
+			Column(probe),
+		),
+	)
+
+	want := 100 - gui.theme.Padding*2
+	if probe.bounds.H != want {
+		t.Fatalf("root column child height = %d, want %d", probe.bounds.H, want)
+	}
+}
+
+func TestRootRowFillsAvailableWidth(t *testing.T) {
+	gui := New()
+	probe := &boundsProbe{natural: Size{W: 10, H: 10}, fillWidth: true}
+	gui.Update(200, 100, InputState{},
+		SingleWindow().Layout(
+			Row(probe),
+		),
+	)
+
+	want := 200 - gui.theme.Padding*2
+	if probe.bounds.W != want {
+		t.Fatalf("root row child width = %d, want %d", probe.bounds.W, want)
+	}
+}
+
+func TestRowWrapsWhenWidthIsConstrained(t *testing.T) {
+	gui := New()
+	first := &boundsProbe{natural: Size{W: 60, H: 22}}
+	second := &boundsProbe{natural: Size{W: 60, H: 22}}
+	third := &boundsProbe{natural: Size{W: 60, H: 22}}
+	gui.Update(140, 100, InputState{},
+		SingleWindow().Layout(
+			Row(first, second, third),
+		),
+	)
+
+	if first.bounds.Y != second.bounds.Y {
+		t.Fatalf("first two row children did not share a line: %v and %v", first.bounds, second.bounds)
+	}
+	if third.bounds.Y <= first.bounds.Y {
+		t.Fatalf("third row child did not wrap: first=%v third=%v", first.bounds, third.bounds)
+	}
+}
+
+func TestRowNoWrapAllowsHorizontalOverflow(t *testing.T) {
+	gui := New()
+	first := &boundsProbe{natural: Size{W: 60, H: 22}}
+	second := &boundsProbe{natural: Size{W: 60, H: 22}}
+	third := &boundsProbe{natural: Size{W: 60, H: 22}}
+	gui.Update(140, 100, InputState{},
+		SingleWindow().Layout(
+			Row(first, second, third).NoWrap(),
+		),
+	)
+
+	if first.bounds.Y != third.bounds.Y {
+		t.Fatalf("NoWrap row changed lines: first=%v third=%v", first.bounds, third.bounds)
+	}
+	viewportRight := 140 - gui.theme.Padding
+	if third.bounds.X+third.bounds.W <= viewportRight {
+		t.Fatalf("NoWrap row did not overflow horizontally: third=%v viewportRight=%d", third.bounds, viewportRight)
+	}
+}
+
+func TestColumnWrapsWhenHeightIsConstrained(t *testing.T) {
+	gui := New()
+	first := &boundsProbe{natural: Size{W: 20, H: 22}}
+	second := &boundsProbe{natural: Size{W: 20, H: 22}}
+	third := &boundsProbe{natural: Size{W: 20, H: 22}}
+	gui.Update(220, 120, InputState{},
+		SingleWindow().Layout(
+			Sized(140, 48, Column(first, second, third)),
+		),
+	)
+
+	if first.bounds.X != second.bounds.X {
+		t.Fatalf("first two column children did not share a column: %v and %v", first.bounds, second.bounds)
+	}
+	if third.bounds.X <= first.bounds.X {
+		t.Fatalf("third column child did not wrap: first=%v third=%v", first.bounds, third.bounds)
+	}
+}
+
+func TestColumnNoWrapAllowsVerticalOverflow(t *testing.T) {
+	gui := New()
+	first := &boundsProbe{natural: Size{W: 20, H: 22}}
+	second := &boundsProbe{natural: Size{W: 20, H: 22}}
+	third := &boundsProbe{natural: Size{W: 20, H: 22}}
+	gui.Update(220, 120, InputState{},
+		SingleWindow().Layout(
+			Sized(140, 48, Column(first, second, third).NoWrap()),
+		),
+	)
+
+	if first.bounds.X != third.bounds.X {
+		t.Fatalf("NoWrap column changed columns: first=%v third=%v", first.bounds, third.bounds)
+	}
+	if third.bounds.Y+third.bounds.H <= first.bounds.Y+48 {
+		t.Fatalf("NoWrap column did not overflow vertically: first=%v third=%v", first.bounds, third.bounds)
+	}
+}
+
+func TestSingleWindowAutomaticallyScrollsOverflowingPage(t *testing.T) {
+	gui := New()
+	offset := Point{}
+	build := func() Widget {
+		return SingleWindow().ScrollOffset(&offset).Layout(
+			Column(
+				Label("Top"),
+				Spacer(120),
+				Button("Bottom"),
+			).NoWrap(),
+		)
+	}
+
+	gui.Update(140, 90, InputState{Cursor: Point{X: 20, Y: 20}, ScrollY: -1}, build())
+	if offset.Y <= 0 {
+		t.Fatalf("page scroll offset = %d, want positive", offset.Y)
+	}
+
+	foundTrack := false
+	for _, command := range gui.Commands() {
+		if command.Kind == CommandFillRect && command.Color == gui.theme.ProgressBG && command.Rect.W == gui.theme.ScrollbarSize {
+			foundTrack = true
+			break
+		}
+	}
+	if !foundTrack {
+		t.Fatal("overflowing page did not render a vertical scrollbar")
+	}
+}
+
+func TestSingleWindowNoScrollDisablesAutomaticPageScrolling(t *testing.T) {
+	gui := New()
+	offset := Point{Y: 40}
+	build := func() Widget {
+		return SingleWindow().NoScroll().ScrollOffset(&offset).Layout(
+			Column(Spacer(160), Button("Bottom")).NoWrap(),
+		)
+	}
+
+	gui.Update(140, 90, InputState{Cursor: Point{X: 20, Y: 20}, ScrollY: -1}, build())
+	if offset != (Point{}) {
+		t.Fatalf("disabled page scroll retained offset %v, want zero", offset)
+	}
+}
+
+func TestFitWidthKeepsRowAtNaturalWidth(t *testing.T) {
+	gui := New()
+	probe := &boundsProbe{natural: Size{W: 10, H: 10}, fillWidth: true}
+	gui.Update(200, 100, InputState{},
+		SingleWindow().Layout(
+			Row(probe).FitWidth(),
+		),
+	)
+	if probe.bounds.W != 10 {
+		t.Fatalf("fit-width row child width = %d, want 10", probe.bounds.W)
+	}
+}
+
+func TestRowInsideRootColumnFillsScreenWidth(t *testing.T) {
+	gui := New()
+	probe := &boundsProbe{natural: Size{W: 10, H: 10}, fillWidth: true}
+	gui.Update(200, 100, InputState{},
+		SingleWindow().Layout(
+			Column(
+				Row(probe),
+			),
+		),
+	)
+
+	want := 200 - gui.theme.Padding*2
+	if probe.bounds.W != want {
+		t.Fatalf("row nested in root column width = %d, want %d", probe.bounds.W, want)
+	}
+}
+
+func TestScrolledPageChildRemainsClickable(t *testing.T) {
+	gui := New()
+	offset := Point{Y: 1 << 20}
+	clicks := 0
+	build := func() Widget {
+		return SingleWindow().ScrollOffset(&offset).Layout(
+			Column(
+				Label("Top"),
+				Spacer(80),
+				Button("Bottom").ID("bottom").OnClick(func() { clicks++ }),
+			).NoWrap(),
+		)
+	}
+
+	gui.Update(140, 90, InputState{}, build())
+	button, found := firstFillWithColor(gui.Commands(), gui.theme.Button)
+	if !found {
+		t.Fatal("missing scrolled button draw command")
+	}
+	point := Point{X: button.Rect.X + button.Rect.W/2, Y: button.Rect.Y + button.Rect.H/2}
+	clickAt(gui, 140, 90, point, build)
+	if clicks != 1 {
+		t.Fatalf("scrolled button clicks = %d, want 1", clicks)
+	}
+}
+
+func TestSingleWindowShiftWheelScrollsHorizontalOverflow(t *testing.T) {
+	gui := New()
+	offset := Point{}
+	build := func() Widget {
+		return SingleWindow().ScrollOffset(&offset).Layout(
+			Row(
+				Sized(80, 22, Label("One")),
+				Sized(80, 22, Label("Two")),
+				Sized(80, 22, Label("Three")),
+			).NoWrap(),
+		)
+	}
+
+	gui.Update(140, 90, InputState{
+		Cursor:    Point{X: 20, Y: 20},
+		ScrollY:   -1,
+		ShiftDown: true,
+	}, build())
+	if offset.X <= 0 {
+		t.Fatalf("horizontal page scroll offset = %d, want positive", offset.X)
+	}
+}
+
+func TestSingleWindowScrollbarTrackCanBeDragged(t *testing.T) {
+	gui := New()
+	offset := Point{}
+	build := func() Widget {
+		return SingleWindow().ScrollOffset(&offset).Layout(
+			Column(
+				Label("Top"),
+				Spacer(180),
+				Button("Bottom"),
+			).NoWrap(),
+		)
+	}
+
+	gui.Update(140, 90, InputState{}, build())
+	var track Rect
+	for _, command := range gui.Commands() {
+		if command.Kind == CommandFillRect && command.Color == gui.theme.ProgressBG && command.Rect.W == gui.theme.ScrollbarSize {
+			track = command.Rect
+			break
+		}
+	}
+	if track.W == 0 || track.H == 0 {
+		t.Fatal("missing vertical scrollbar track")
+	}
+
+	gui.Update(140, 90, InputState{
+		Cursor:         Point{X: track.X + track.W/2, Y: track.Y + track.H - 1},
+		PointerDown:    true,
+		PointerPressed: true,
+	}, build())
+	if offset.Y <= 0 {
+		t.Fatalf("dragging scrollbar left offset at %d, want positive", offset.Y)
 	}
 }

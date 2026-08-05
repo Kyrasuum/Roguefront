@@ -49,16 +49,17 @@ type UI struct {
 	interactions     []interaction
 	hitClips         []Rect
 	overlayQueue     []func()
+	scrollOffsets    map[string]Point
 }
 
 // New creates a UI context using DefaultTheme.
 func New() *UI {
-	return &UI{theme: DefaultTheme()}
+	return &UI{theme: DefaultTheme(), scrollOffsets: make(map[string]Point)}
 }
 
 // NewWithTheme creates a UI context with a caller-provided theme.
 func NewWithTheme(theme Theme) *UI {
-	return &UI{theme: theme}
+	return &UI{theme: theme, scrollOffsets: make(map[string]Point)}
 }
 
 // Theme returns a copy of the current theme.

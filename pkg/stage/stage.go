@@ -1,7 +1,8 @@
 package stage
 
 import (
-	ui "github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2"
+	"roguefront/pkg/ui/ebitenui"
 )
 
 var ()
@@ -9,8 +10,8 @@ var ()
 type Stage interface {
 	Init() error
 	OnResize(w int, h int)
-	Draw(screen *ui.Image)
-	Update(dt int64) error
+	Draw(screen *ebiten.Image)
+	Update(dt int64, driver *ebitenui.Driver) error
 	OnInput(dt int64)
 	OnAdd()
 	OnRemove()

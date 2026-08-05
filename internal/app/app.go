@@ -10,6 +10,7 @@ import (
 
 	"roguefront/pkg/config"
 	"roguefront/pkg/input"
+	"roguefront/pkg/ui/ebitenui"
 
 	App "roguefront/pkg/app"
 	pub_stage "roguefront/pkg/stage"
@@ -22,6 +23,7 @@ import (
 var ()
 
 type app struct {
+	gui      *ebitenui.Driver
 	curStage pub_stage.Stage
 	closer   chan bool
 
@@ -61,6 +63,7 @@ func (a *app) Running() bool {
 
 // render cycle
 func (a *app) Draw(screen *ebiten.Image) {
+	a.gui.Draw(screen)
 	if a.curStage != nil {
 		a.curStage.Draw(screen)
 	}
@@ -101,7 +104,7 @@ func (a *app) Update() error {
 			if ebiten.IsFocused() {
 				go a.handleInput(dt)
 			}
-			return a.curStage.Update(dt)
+			return a.curStage.Update(dt, a.gui)
 		}
 	}
 	return nil
@@ -153,6 +156,7 @@ func (a *app) run(debug bool) (err error) {
 	}
 
 	// load first stage
+	a.gui = ebitenui.New()
 	menu := stage.MainMenu{}
 	err = menu.Init()
 	if err != nil {
@@ -163,6 +167,7 @@ func (a *app) run(debug bool) (err error) {
 	// load window
 	ebiten.SetWindowSize(a.width, a.height)
 	ebiten.SetWindowTitle(config.AppName)
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetWindowClosingHandled(true)
 	if err := ebiten.RunGame(a); err != nil {
 		if err, ok := errors.AsType[StandardShutdown](err); !ok {

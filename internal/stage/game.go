@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"roguefront/pkg/input"
+	"roguefront/pkg/ui/ebitenui"
 
 	ui "github.com/hajimehoshi/ebiten/v2"
 )
@@ -40,7 +41,7 @@ func (g *Game) OnResize(w int, h int) {
 }
 
 // handle update cycle
-func (g *Game) Update(dt int64) error {
+func (g *Game) Update(dt int64, driver *ebitenui.Driver) error {
 	if g == nil {
 		return fmt.Errorf("Invalid stage")
 	}

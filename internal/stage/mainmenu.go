@@ -10,8 +10,10 @@ import (
 
 	"roguefront/pkg/app"
 	"roguefront/pkg/input"
+	"roguefront/pkg/ui"
+	"roguefront/pkg/ui/ebitenui"
 
-	ui "github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 var ()
@@ -39,7 +41,7 @@ func (s *MainMenu) Init() error {
 	return s.DetectSettings()
 }
 
-func (s *MainMenu) Draw(screen *ui.Image) {
+func (s *MainMenu) Draw(screen *ebiten.Image) {
 	if s == nil {
 		return
 	}
@@ -51,10 +53,23 @@ func (s *MainMenu) OnResize(w int, h int) {
 	}
 }
 
-func (s *MainMenu) Update(dt int64) error {
+func (s *MainMenu) Update(dt int64, driver *ebitenui.Driver) error {
 	if s == nil {
 		return fmt.Errorf("Invalid stage")
 	}
+	height := app.CurApp.GetHeight()
+	width := app.CurApp.GetWidth()
+	driver.Update(width, height,
+		ui.SingleWindow().Layout(
+			ui.Label("Hello world from roguefront/ui"),
+			ui.Row(
+				ui.Button("Click Me").ID("click-me").OnClick(func() {
+				}),
+				ui.Button("I'm so cute").ID("cute").OnClick(func() {
+				}),
+			),
+		),
+	)
 	return nil
 }
 

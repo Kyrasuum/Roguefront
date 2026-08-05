@@ -83,8 +83,8 @@ release: build .deps
 .PHONY: clean
 #: Cleans build files from project
 clean:
-	@rm $(BIN_DIR)$(EXEC) || true;
-	@rm $(RELEASE_DIR)$(EXEC) || true;
+	@rm $(BIN_DIR)$(EXEC) 2> /dev/null || true;
+	@rm $(RELEASE_DIR)$(EXEC) 2> /dev/null || true;
 
 .PHONY: clean-all
 #: Cleans slate for project

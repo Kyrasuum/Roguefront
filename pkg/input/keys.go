@@ -1,13 +1,16 @@
 package input
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/ioutil"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"roguefront/pkg/config"
@@ -95,9 +98,6 @@ func GetKeysPressed() map[string]bool {
 		if name, ok := keyboard[int(k)]; ok {
 			keys[name] = true
 		}
-		if name, ok := modifiers[int(k)]; ok {
-			keys[name] = true
-		}
 	}
 
 	for gp, id := range controllers {
@@ -129,114 +129,77 @@ func GetKeysPressed() map[string]bool {
 func GetModsPressed() map[string]bool {
 	mods := map[string]bool{}
 
-	if ui.IsKeyPressed(ui.KeyShiftLeft) {
-		mods["LeftShift"] = true
-		mods["Shift"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyShiftRight) {
-		mods["RightShift"] = true
-		mods["Shift"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyControlLeft) {
-		mods["LeftControl"] = true
-		mods["Control"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyControlRight) {
-		mods["RightControl"] = true
-		mods["Control"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyAltLeft) {
-		mods["LeftAlt"] = true
-		mods["Alt"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyAltRight) {
-		mods["RightAlt"] = true
-		mods["Alt"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyMetaLeft) {
-		mods["LeftSuper"] = true
-		mods["Super"] = true
-	}
-
-	if ui.IsKeyPressed(ui.KeyMetaRight) {
-		mods["RightSuper"] = true
-		mods["Super"] = true
+	for id, name := range modifiers {
+		if ui.IsKeyPressed(ui.Key(id)) {
+			mods[name] = true
+		}
 	}
 
 	return mods
 }
 
-// get pressed key combos
-func GetKeyCombos(key string, mods map[string]bool) [][]string {
-	combos := [][]string{}
-	modlist := []string{}
+func combinations(set []string) [][]string {
+	totalCombinations := uint64(1) << uint(len(set))
+	subsets := make([][]string, 0)
 
-	//combos specific to left/right
-	if _, ok := mods["LeftShift"]; ok {
-		modlist = append(modlist, "LeftShift")
-	}
-	if _, ok := mods["RightShift"]; ok {
-		modlist = append(modlist, "RightShift")
-	}
+	for mask := uint64(1); mask < totalCombinations; mask++ {
+		subset := make([]string, 0)
+		valid := true
 
-	if _, ok := mods["LeftControl"]; ok {
-		modlist = append(modlist, "LeftControl")
-	}
-	if _, ok := mods["RightControl"]; ok {
-		modlist = append(modlist, "RightControl")
-	}
+		for i, value := range set {
+			if mask&(uint64(1)<<uint(i)) == 0 {
+				continue
+			}
 
-	if _, ok := mods["LeftAlt"]; ok {
-		modlist = append(modlist, "LeftAlt")
-	}
-	if _, ok := mods["RightAlt"]; ok {
-		modlist = append(modlist, "RightAlt")
-	}
+			// Check value against everything already in this subset.
+			for _, existing := range subset {
+				if strings.Contains(value, existing) ||
+					strings.Contains(existing, value) {
+					valid = false
+					break
+				}
+			}
 
-	if _, ok := mods["LeftSuper"]; ok {
-		modlist = append(modlist, "LeftSuper")
-	}
-	if _, ok := mods["RightSuper"]; ok {
-		modlist = append(modlist, "RightSuper")
-	}
+			if !valid {
+				break
+			}
 
-	//combos unspecific to left/right
-	if _, ok := mods["Shift"]; ok {
-		modlist = append(modlist, "Shift")
-	}
-	if _, ok := mods["Control"]; ok {
-		modlist = append(modlist, "Control")
-	}
-	if _, ok := mods["Alt"]; ok {
-		modlist = append(modlist, "Alt")
-	}
-	if _, ok := mods["Super"]; ok {
-		modlist = append(modlist, "Super")
-	}
+			subset = append(subset, value)
+		}
 
-	for i, mod := range modlist {
-		combo := []string{key, mod}
-		sublist := modlist[i+1:]
-		for j, mod := range sublist {
-			pos := i * (len(sublist) - j)
-			combo = append(combo, mod)
-			combos = append(combos[0:pos], append([][]string{append([]string{strings.Join(combo, " ")}, combo...)}, combos[pos:]...)...)
+		if valid {
+			subsets = append(subsets, subset)
 		}
 	}
+
+	return subsets
+}
+
+// get pressed key combos
+func GetKeyCombos(key string, mods []string) [][]string {
+	combos := combinations(mods)
+
+	for i, combo := range combos {
+		slices.SortFunc(combo, func(a, b string) int {
+			return -cmp.Compare(b, a)
+		})
+		combos[i] = append([]string{strings.Join(combo, "") + key}, append(combo, key)...)
+	}
 	combos = append(combos, []string{key, key})
+	slices.SortFunc(combos, func(a, b []string) int {
+		if diff := -cmp.Compare(len(a), len(b)); diff != 0 {
+			return diff
+		}
+		return -cmp.Compare(a[0], b[0])
+	})
+
 	return combos
 }
 
 // search a keys combos for a valid action and key
-func SearchCombos(scope string, key string, mods *map[string]bool, nextControls *map[string]bool) {
+func SearchCombos(scope string, key string, mods []string, nextControls *map[string]bool) {
 	//search all key combos for possible controls
-	combos := GetKeyCombos(key, *mods)
+	combos := GetKeyCombos(key, mods)
 	for _, keys := range combos {
 		combo := keys[0]
 		keys = keys[1:]
@@ -248,10 +211,6 @@ func SearchCombos(scope string, key string, mods *map[string]bool, nextControls 
 			//store that this action is pressed for tracking
 			(*nextControls)[action] = true
 			delete(prevControls[scope], action)
-			//remove keys from possible combo pool
-			for _, key := range keys {
-				delete(*mods, key)
-			}
 			break
 		}
 	}
@@ -261,16 +220,30 @@ func SearchCombos(scope string, key string, mods *map[string]bool, nextControls 
 func HandleInput(scope string) {
 	keys := GetKeysPressed()
 	mods := GetModsPressed()
+	modlist := slices.Collect(maps.Keys(mods))
+	slices.SortFunc(modlist, func(a, b string) int {
+		return cmp.Compare(b, a)
+	})
 	nextControls := map[string]bool{}
 
 	//handle each key pressed
 	for key, _ := range keys {
-		SearchCombos(scope, key, &mods, &nextControls)
+		SearchCombos(scope, key, modlist, &nextControls)
 	}
 	//search modifiers for actions as well
 	//do this last to prefer key+mod rather than just mod
-	for key, _ := range mods {
-		SearchCombos(scope, key, &mods, &nextControls)
+	for _, key := range modlist {
+		if _, ok := mods[key]; ok {
+			key := strings.ReplaceAll(strings.ReplaceAll(key, "Left", ""), "Right", "")
+			delete(mods, key)
+			delete(mods, key+"Left")
+			delete(mods, key+"Right")
+		}
+		modlist := slices.Collect(maps.Keys(mods))
+		slices.SortFunc(modlist, func(a, b string) int {
+			return cmp.Compare(b, a)
+		})
+		SearchCombos(scope, key, modlist, &nextControls)
 	}
 
 	//handle button releases

@@ -9,6 +9,7 @@ import (
 
 	"roguefront/pkg/app"
 	"roguefront/pkg/input"
+	"roguefront/pkg/lmath"
 	"roguefront/pkg/res"
 	"roguefront/pkg/ui"
 	"roguefront/pkg/ui/ebitenui"
@@ -20,7 +21,7 @@ var ()
 
 type Game struct {
 	tilesImage *ebiten.Image
-	cam        image.Point
+	cam        lmath.Vec3
 }
 
 // initialize game object
@@ -29,7 +30,8 @@ func (g *Game) Init() error {
 		return fmt.Errorf("Invalid stage")
 	}
 
-	g.cam = image.Point{X: 0, Y: 0}
+	g.cam = lmath.Vec3{X: 0, Y: 0, Z: 0}
+
 	img, err := res.GetRes("tex/tile.png", image.RGBA{})
 	if err != nil {
 		return err
@@ -80,6 +82,24 @@ func (g *Game) Update(dt int64, driver *ebitenui.Driver) error {
 	if g == nil {
 		return fmt.Errorf("Invalid stage")
 	}
+
+	speed := 0.1
+	if input.Actions["MoveFast"].Pressed {
+		speed *= 2
+	}
+	if input.Actions["MoveRight"].Pressed {
+		g.cam.X += speed
+	}
+	if input.Actions["MoveLeft"].Pressed {
+		g.cam.X -= speed
+	}
+	if input.Actions["MoveForward"].Pressed {
+		g.cam.Y -= speed
+	}
+	if input.Actions["MoveBackward"].Pressed {
+		g.cam.Y += speed
+	}
+
 	height := app.CurApp.GetHeight()
 	width := app.CurApp.GetWidth()
 	driver.Update(width, height,

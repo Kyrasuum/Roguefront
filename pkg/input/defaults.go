@@ -14,14 +14,12 @@ var (
 
 	// for registering default keybinds
 	DefaultBindings = map[string]map[string]string{
-		"Character": map[string]string{
-			"D":           "MoveRight",
-			"A":           "MoveLeft",
-			"W":           "MoveForward",
-			"S":           "MoveBackward",
-			"Space":       "MoveUp",
-			"LeftControl": "MoveDown",
-			"LeftShift":   "MoveFast",
+		"Game": map[string]string{
+			"D":     "MoveRight",
+			"A":     "MoveLeft",
+			"W":     "MoveForward",
+			"S":     "MoveBackward",
+			"Shift": "MoveFast",
 		},
 		"App": map[string]string{
 			"Escape":      "Exit",

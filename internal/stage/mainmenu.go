@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 
 	"roguefront/pkg/app"
+	"roguefront/pkg/config"
 	"roguefront/pkg/input"
 	"roguefront/pkg/ui"
 	"roguefront/pkg/ui/ebitenui"
@@ -26,15 +26,7 @@ func (s *MainMenu) Init() error {
 		return fmt.Errorf("Invalid stage")
 	}
 
-	// Get the absolute path of the running executable
-	ex, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	// Extract the directory from the executable path
-	exPath := filepath.Dir(ex)
-
-	err = s.Load(exPath + "/" + "settings.json")
+	err := s.Load(config.ConfigDir + "/" + "settings.json")
 	if err != nil {
 		return err
 	}
@@ -61,12 +53,16 @@ func (s *MainMenu) Update(dt int64, driver *ebitenui.Driver) error {
 	width := app.CurApp.GetWidth()
 	driver.Update(width, height,
 		ui.SingleWindow().Layout(
-			ui.Label("Hello world from roguefront/ui"),
 			ui.Row(
-				ui.Button("Click Me").ID("click-me").OnClick(func() {
-				}),
-				ui.Button("I'm so cute").ID("cute").OnClick(func() {
-				}),
+				ui.HSpacer(width/2-115),
+				ui.Column(
+					ui.Spacer(height/2-110),
+					ui.Button("New Game").ID("newgame").Size(200, 50).OnClick(func() { go s.NewGame() }),
+					ui.Button("Continue Game").ID("continue").Size(200, 50).OnClick(func() {}),
+					ui.Button("Exit Game").ID("exit").Size(200, 50).OnClick(func() { go app.CurApp.Exit() }),
+					ui.Spacer(height/2-110),
+				),
+				ui.HSpacer(width/2-115),
 			),
 		),
 	)
@@ -104,16 +100,7 @@ func (s *MainMenu) NewGame() {
 		return
 	}
 
-	// Get the absolute path of the running executable
-	ex, err := os.Executable()
-	if err != nil {
-		log.Printf("%+v", err)
-		return
-	}
-	// Extract the directory from the executable path
-	exPath := filepath.Dir(ex)
-
-	err = s.Load(exPath + "/" + "settings.json")
+	err = s.Load(config.ConfigDir + "/" + "settings.json")
 	if err != nil {
 		log.Printf("%+v", err)
 		return
@@ -139,16 +126,7 @@ func (s *MainMenu) LoadGame(file string) {
 		return
 	}
 
-	// Get the absolute path of the running executable
-	ex, err := os.Executable()
-	if err != nil {
-		log.Printf("%+v", err)
-		return
-	}
-	// Extract the directory from the executable path
-	exPath := filepath.Dir(ex)
-
-	err = s.Load(exPath + "/" + "settings.json")
+	err = s.Load(config.ConfigDir + "/" + "settings.json")
 	if err != nil {
 		log.Printf("%+v", err)
 		return

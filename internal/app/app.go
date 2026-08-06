@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"image"
 	"log"
 	"os"
 	"time"
@@ -10,12 +11,13 @@ import (
 
 	"roguefront/pkg/config"
 	"roguefront/pkg/input"
+	"roguefront/pkg/res"
 	"roguefront/pkg/ui/ebitenui"
 
 	App "roguefront/pkg/app"
 	pub_stage "roguefront/pkg/stage"
 
-	// "github.com/ebitengine/debugui"
+	"github.com/ebitengine/debugui"
 	_ "github.com/ebitengine/hideconsole" // hides console on windows
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -27,6 +29,9 @@ type app struct {
 	curStage pub_stage.Stage
 	closer   chan bool
 
+	debug   bool
+	debugui debugui.DebugUI
+
 	width  int
 	height int
 }
@@ -37,8 +42,12 @@ func (StandardShutdown) Error() string { return "" }
 
 // initialize app
 func (a *app) init() error {
-	a.curStage = nil
 	a.closer = make(chan bool)
+	a.curStage = nil
+	a.gui = nil
+
+	a.debug = false
+	a.debugui = debugui.DebugUI{}
 
 	a.width = 800
 	a.height = 512
@@ -66,6 +75,9 @@ func (a *app) Draw(screen *ebiten.Image) {
 	a.gui.Draw(screen)
 	if a.curStage != nil {
 		a.curStage.Draw(screen)
+	}
+	if a.debug {
+		a.debugui.Draw(screen)
 	}
 }
 
@@ -104,6 +116,15 @@ func (a *app) Update() error {
 			if ebiten.IsFocused() {
 				go a.handleInput(dt)
 			}
+
+			if _, err := a.debugui.Update(func(ctx *debugui.Context) error {
+				ctx.Window("Console", image.Rect(0, 0, 320, 240), func(layout debugui.ContainerLayout) {
+				})
+				return nil
+			}); err != nil {
+				return err
+			}
+			// stage ui/update
 			return a.curStage.Update(dt, a.gui)
 		}
 	}
@@ -149,8 +170,24 @@ func (a *app) run(debug bool) (err error) {
 		log.Fatal(err)
 	}
 
+	// initialize resources
+	err = res.Init()
+	if err != nil {
+		return err
+	}
+
+	// setup exit
 	exit := a.Exit
 	err = input.RegisterAction("Exit", &exit, nil, true)
+	if err != nil {
+		return err
+	}
+
+	// setup console
+	console := func() {
+		a.debug = !a.debug
+	}
+	err = input.RegisterAction("Console", &console, nil, true)
 	if err != nil {
 		return err
 	}

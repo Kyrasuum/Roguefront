@@ -4,17 +4,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 
+	"roguefront/pkg/app"
 	"roguefront/pkg/input"
+	"roguefront/pkg/res"
+	"roguefront/pkg/ui"
 	"roguefront/pkg/ui/ebitenui"
 
-	ui "github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 var ()
 
 type Game struct {
+	tilesImage *ebiten.Image
+	cam        image.Point
 }
 
 // initialize game object
@@ -23,14 +29,43 @@ func (g *Game) Init() error {
 		return fmt.Errorf("Invalid stage")
 	}
 
+	g.cam = image.Point{X: 0, Y: 0}
+	img, err := res.GetRes("tex/tile.png", image.RGBA{})
+	if err != nil {
+		return err
+	}
+	g.tilesImage = ebiten.NewImageFromImage(img)
+
 	return nil
 }
 
 // render hook
-func (g *Game) Draw(screen *ui.Image) {
-	if g == nil {
+func (g *Game) Draw(screen *ebiten.Image) {
+	if g == nil || g.tilesImage == nil {
 		return
 	}
+	screenWidth, screenHeight := screen.Size()
+	imageWidth, imageHeight := g.tilesImage.Size()
+
+	const tileNum = 10.0
+	tileSize := min(
+		float64(screenWidth)/tileNum,
+		float64(screenHeight)/tileNum,
+	)
+
+	screenCenterX := float64(screenWidth) / 2
+	screenCenterY := float64(screenHeight) / 2
+	screenX := screenCenterX + float64(-g.cam.X)*tileSize - tileSize/2
+	screenY := screenCenterY + float64(-g.cam.Y)*tileSize - tileSize/2
+
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(
+		tileSize/float64(imageWidth),
+		tileSize/float64(imageHeight),
+	)
+	op.GeoM.Translate(screenX, screenY)
+
+	screen.DrawImage(g.tilesImage, op)
 }
 
 // handle resize event
@@ -45,6 +80,15 @@ func (g *Game) Update(dt int64, driver *ebitenui.Driver) error {
 	if g == nil {
 		return fmt.Errorf("Invalid stage")
 	}
+	height := app.CurApp.GetHeight()
+	width := app.CurApp.GetWidth()
+	driver.Update(width, height,
+		ui.SingleWindow().Layout(
+			ui.Row(
+				ui.Label("Test"),
+			),
+		),
+	)
 	return nil
 }
 

@@ -5,18 +5,13 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 )
-
-/*
-#include "res.h"
-#include "stdlib.h"
-*/
-import "C"
 
 type resource struct {
 	data interface{}
@@ -33,8 +28,6 @@ const tmp = ".tmp/"
 var resfs embed.FS
 
 func Init() error {
-	C.Init()
-
 	err := LoadDir(".")
 	if err != nil {
 		log.Printf("%+v\n", err)
@@ -44,6 +37,9 @@ func Init() error {
 		log.Printf("%+v\n", err)
 	}
 	for _, entry := range files {
+		if entry.Name() == ".gitkeep" {
+			continue
+		}
 		err = ReadArchive("lib/" + entry.Name())
 		if err != nil {
 			log.Printf("%+v\n", err)
@@ -94,25 +90,52 @@ func LoadDir(cwd string) error {
 	return nil
 }
 
-func GetRes(path string) (interface{}, error) {
+func getRes(path string) (interface{}, error) {
 	if res, ok := resources[path]; ok {
-		if res.err == nil && strings.Contains(path, ".obj") {
+		if res.err == nil && strings.Contains(path, ".png") {
+			data, ok := res.data.([]byte)
+			if !ok {
+				return nil, fmt.Errorf("(%s) was of wrong type, expected []byte, got %T\n", path, res.data)
+			}
+			reader := bytes.NewReader(data)
+			img, _, err := image.Decode(reader)
+			return img, err
 		}
-		if res.err == nil && strings.Contains(path, ".iqm") {
+		if res.err == nil && strings.Contains(path, ".jpeg") {
+			data, ok := res.data.([]byte)
+			if !ok {
+				return nil, fmt.Errorf("(%s) was of wrong type, expected []byte, got %T\n", path, res.data)
+			}
+			reader := bytes.NewReader(data)
+			img, _, err := image.Decode(reader)
+			return img, err
 		}
-		if res.err == nil && strings.Contains(path, ".gltf") {
+		if res.err == nil && strings.Contains(path, ".gif") {
+			data, ok := res.data.([]byte)
+			if !ok {
+				return nil, fmt.Errorf("(%s) was of wrong type, expected []byte, got %T\n", path, res.data)
+			}
+			reader := bytes.NewReader(data)
+			img, _, err := image.Decode(reader)
+			return img, err
 		}
-		if res.err == nil && strings.Contains(path, "glb") {
+		if res.err != nil {
+			return nil, res.err
 		}
-		if res.err == nil && strings.Contains(path, "vox") {
-		}
-		if res.err == nil && strings.Contains(path, "m3d") {
-		}
-
-		return res.data, res.err
-	} else {
-		return nil, fmt.Errorf("Resource not found: %s\n", path)
 	}
+	return nil, fmt.Errorf("Resource not found: %s\n", path)
+}
+
+func GetRes[T any](path string, i T) (*T, error) {
+	data, err := getRes(path)
+	if err != nil {
+		return nil, err
+	}
+	t, ok := data.(*T)
+	if !ok {
+		return nil, fmt.Errorf("(%s) was of wrong type, expected %T, got %T\n", path, i, data)
+	}
+	return t, nil
 }
 
 func ReadArchive(path string) error {
@@ -152,26 +175,4 @@ func readZipFile(f *zip.File) (interface{}, error) {
 		return nil, closeErr
 	}
 	return b, nil
-}
-
-//export GetData
-func GetData(cfile *C.char, cdir *C.char) *C.char {
-	file := C.GoString(cfile)
-	dir := C.GoString(cdir)
-	path := dir
-	if strings.Compare("", dir) != 0 {
-		path = path + "/"
-	}
-	path = path + file
-
-	pos := strings.Index(path, "./")
-	if pos == 0 {
-		path = path[2:]
-	}
-
-	if res, ok := resources[path]; ok && res.err == nil {
-		return C.CString(string(res.data.([]byte)))
-	}
-
-	return nil
 }

@@ -24,7 +24,8 @@ var (
 			"LeftShift":   "MoveFast",
 		},
 		"App": map[string]string{
-			"Escape": "Exit",
+			"Escape":      "Exit",
+			"GraveAccent": "Console",
 		},
 	}
 )
